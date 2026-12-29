@@ -76,9 +76,10 @@ seed_full_ct() {
 }
 
 seed_webui() {
-    # Bestehende CloudCLI-Web-UI (Installer-Detection via auth.db)
+    # Bestehende CloudCLI-Web-UI (Installer-Detection via Unit)
     mkdir -p /opt/codex-ai/cloudcli
-    touch /opt/codex-ai/cloudcli/auth.db
+    echo "Environment=SERVER_PORT=8092" > /etc/systemd/system/codex-ai-ui.service
+    touch "$HARNESS_STATE/systemd/codex-ai-ui.service.active"
 }
 
 seed_preset() {
@@ -136,6 +137,7 @@ case_fresh_install() {
     assert_contains "$OUT" "codex login --device-auth" "Summary zeigt Device-Auth-Login"
     assert_contains "$OUT" "1455:localhost:1455" "Summary zeigt SSH-Forward-Alternative"
 
+    assert_file /opt/codex-ai/chat/server.py "Lokaler Chat aus dem Checkout installiert"
     assert_file /etc/systemd/system/codex-ai-session.service "Session-Unit installiert"
     assert_file /etc/systemd/system/codex-ai-web.service "Web-Unit installiert"
     local u
@@ -202,10 +204,7 @@ case_fresh_install() {
     assert_file "$HARNESS_STATE/systemd/codex-ai-session.service.active" "Session-Service aktiv"
     assert_file "$HARNESS_STATE/systemd/codex-ai-web.service.active" "Web-Service aktiv"
 
-    local r
-    r=$(cat /etc/resolv.conf)
-    assert_contains "$r" "nameserver 1.1.1.1" "resolv.conf mit Fallback-Nameservern"
-    assert_file /etc/dhcp/dhclient-enter-hooks.d/no-dns "DHCP-DNS-Überschreib-Hook gesetzt"
+    assert_no_file /etc/dhcp/dhclient-enter-hooks.d/no-dns "Gesundes DHCP-DNS bleibt aktiv"
 
     local c t
     c=$(cat "$HARNESS_STATE/pct-create-200.args" 2>/dev/null || echo "")
@@ -258,12 +257,20 @@ case_webui() {
     assert_contains "$urls" "nodejs.org/dist/latest-v22.x/node-v22" "Node-Tarball geladen"
 }
 
+case_status_ui() {
+    sed -i 's/8092/8271/' /etc/systemd/system/codex-ai-ui.service
+    run_installer -- --status
+    assert_eq "$RC" 0 "Status mit aktiver CloudCLI"
+    assert_contains "$OUT" "http://10.0.0.42:8271" "Konfigurierter UI-Port im Status"
+}
+
 case_webui_only() {
     # --webui-only: nur die Web-UI im BESTEHENDEN CT nachrüsten (kein pct create!)
     run_installer --webui-only
     assert_eq "$RC" 0 "Webui-only Exit-Code 0"
     assert_contains "$OUT" "Web-UI (CloudCLI) im bestehenden Container nachrüsten" "Webui-only-Modus erkannt"
     assert_contains "$OUT" "--webui-only abgeschlossen" "Webui-only Abschlussmeldung"
+    assert_no_file "$HARNESS_STATE/tmux-calls.log" "Laufende tmux-Sitzung bleibt erhalten"
     assert_no_file "$HARNESS_STATE/pct-create-206.args" "kein pct create im Webui-only-Modus"
     assert_file /etc/systemd/system/codex-ai-ui.service "Web-UI-Unit installiert"
     assert_file "$HARNESS_STATE/systemd/codex-ai-ui.service.active" "Web-UI-Service aktiv"
@@ -273,7 +280,7 @@ case_update_ui() {
     # --update ohne --webui-Flag: bestehende Web-UI wird automatisch mitschaltet
     run_installer --update
     assert_eq "$RC" 0 "Update-Exit-Code 0 (CT mit Web-UI war gestoppt)"
-    assert_contains "$OUT" "Bestehende Web-UI erkannt – Update läuft mit" "UI-Auto-Detection via auth.db"
+    assert_contains "$OUT" "Bestehende Web-UI erkannt – Update läuft mit" "UI-Auto-Detection via Unit"
     local n
     n=$(cat "$HARNESS_STATE/npm-calls.log" 2>/dev/null || echo "")
     assert_contains "$n" "install -g @cloudcli-ai/cloudcli@latest" "CloudCLI im Update-Pfad aktualisiert"
@@ -494,7 +501,7 @@ declare -A PRESETS=(
     [dup_hostname]=dup [api_key]=fresh [version_pin]=fresh [version_latest]=fresh
     [bootstrap_fail]=fresh [help]=fresh [zero_fallback]=status-running
     [error_chain]=fresh [ttyd_version_format]=fresh [webui]=fresh
-    [webui_only]=status-running-ui [update_ui]=existing-stopped-ui
+    [status_ui]=status-running-ui [webui_only]=status-running-ui [update_ui]=existing-stopped-ui
 )
 declare -A DNS_MODES=(
     [dns_late]=late [dns_flaky]=flaky4 [dns_dead]=dead
@@ -534,6 +541,10 @@ run_case() {
     local o x
     o=$(grep -c '^OK' "$RESULTS_FILE" || true)
     x=$(grep -c '^FAIL' "$RESULTS_FILE" || true)
+    if [[ "$o" -eq 0 && "$x" -eq 0 ]]; then
+        fail "Testumgebung lieferte keine Assertions"
+        x=1
+    fi
     if [[ "$x" -eq 0 ]]; then
         PASS=$((PASS + 1))
         echo "  ✔ $name  ($o Assertions)"
@@ -562,6 +573,7 @@ CASES=(
     version_latest
     bootstrap_fail
     webui
+    status_ui
     webui_only
     update_ui
     help
@@ -624,7 +636,7 @@ tar --owner=0 --group=0 -czf "$WORK/src.tar.gz" -C "$WORK/pkgroot" CodexAI-Serve
 # wird aus dem echten SHA des Fixtures erzeugt (ttyd-Muster).
 mkdir -p "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin"
 printf '#!/usr/bin/env bash\necho "v22.23.5"\n' > "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin/node"
-printf '#!/usr/bin/env bash\nexec npm "$@"\n' > "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin/npm"
+printf '#!/usr/bin/env bash\nexec "$FAKEBIN_PATH/npm" "$@"\n' > "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin/npm"
 chmod +x "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin/node" "$WORK/node-pkgroot/node-v22.23.5-linux-x64/bin/npm"
 tar --owner=0 --group=0 -czf "$WORK/node-fixture.tar.gz" -C "$WORK/node-pkgroot" node-v22.23.5-linux-x64
 NODE_SUM=$(sha256sum "$WORK/node-fixture.tar.gz" | awk '{print $1}')

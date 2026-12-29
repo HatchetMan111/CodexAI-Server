@@ -1,0 +1,3 @@
+#!/bin/sh
+# Polling in den Mocks richtet sich nach der Anzahl der Aufrufe.
+exit 0

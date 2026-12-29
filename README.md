@@ -1,19 +1,41 @@
 # 🧠 CodexAI-Server
 
-**OpenAI Codex als dauerhaft laufende Session im Proxmox-LXC** – das originale
-Codex-TUI, erreichbar im Netz über ein Web-Terminal (ttyd) im Browser.
+Mit dem **lokalen Projektchat** arbeitest du im Browser mit der Codex-CLI auf deinem Rechner. Für Proxmox gibt es zusätzlich das dauerhafte Codex-Terminal im LXC und die optionale CloudCLI-Oberfläche.
 
-Genau wie [ZCodeAI-Server](https://github.com/HatchetMan111/ZCodeAI-Server) und
-[ClaudeCode-Proxmox](https://github.com/HatchetMan111/ClaudeCodeServerProxmox)
-gebaute: ein Einzeiler, der einen unprivilegierten Debian-12-LXC erzeugt und
-darin die **offizielle Codex-CLI** (Rust-Binary aus den
-[openai/codex Releases](https://github.com/openai/codex/releases),
-SHA-256-verifiziert, kein Node/npm nötig) als **systemd-Dauersession**
-installiert.
+![Projektchat auf dem Desktop](docs/preview.png)
 
----
+## Lokal starten
+
+Du brauchst Linux oder macOS, Python 3.9 oder neuer und eine lauffähige Codex-CLI. Melde dich einmal im Terminal mit `codex login` an. Prüfe mit `codex login status`, ob die CLI deinen Zugang erkennt.
+
+Im Checkout dieses Repos:
+
+```bash
+python3 app/chat/server.py --workspace .
+```
+
+Öffne den **vollständigen Startlink**, den der Server ausgibt. Er enthält einen privaten Zugangsschlüssel und bindet den Chat an `127.0.0.1:8093`. Der Schlüssel gilt bis zum nächsten Serverstart. Falls er im Browser fehlt, kannst du den Startlink in der Anmeldemaske einfügen. Beende den Server mit **Strg+C**.
+
+- **Projekt wählen.** Ersetze den Punkt hinter `--workspace` durch deinen Projektpfad. Der Chat startet mit Lesezugriff. Für Aufgaben, bei denen Codex Dateien bearbeiten soll, starte ihn mit `python3 app/chat/server.py --workspace /pfad/zum/projekt --write`.
+- **Chatten.** Enter sendet, Shift+Enter fügt eine Zeile ein. Pro Projekt läuft eine Anfrage gleichzeitig. **Stopp** beendet den laufenden CLI-Prozess. Bereits ausgeführte Dateiänderungen bleiben bestehen.
+- **Fortsetzen.** Wähle einen Chat im Verlauf, um dessen Codex-Sitzung fortzusetzen. Browser und Server dürfen zwischendurch schließen. Bei einem Serverneustart brauchst du den neuen Startlink.
+- **Daten.** Der Webserver speichert den Verlauf je Projekt in SQLite unter `${XDG_STATE_HOME:-~/.local/state}/codex-ai-chat/`. Die CLI verwaltet ihren eigenen Login und ihre Sitzungen. Bei der Nutzung von OpenAI verarbeitet der Dienst die Anfragen und den von der CLI eingebundenen Projektkontext. Die Oberfläche lädt Schriften, Skripte und Icons lokal.
+- **Mobil und offline.** Der Verlauf ist auf kleinen Displays über das Menü erreichbar. Nach dem ersten Online-Aufruf kann der Browser die Oberfläche offline öffnen. Senden und Abrufen des Verlaufs benötigen den Server. Der Service Worker speichert ausschließlich die statischen Oberflächendateien. [Mobile Ansicht](docs/preview-mobile.png)
+- **Anderer Port oder CLI-Pfad.** Nutze `--port 8100` bzw. `--codex /pfad/zu/codex`. In der Codex-Desktopumgebung verwendet der Server die bereitgestellte Runtime-CLI, sonst `codex` aus dem PATH.
+
+### Den Projektchat auf einem anderen Rechner nutzen
+
+Starte den Server im Projekt auf dem Zielrechner. Verbinde dich vom Browser-Rechner mit `ssh -N -L 8093:127.0.0.1:8093 benutzer@zielrechner` und öffne dort den vollständigen Startlink. Verwende auf beiden Seiten denselben Port. Der Server lauscht ausschließlich auf Loopback. Im LXC legt der aktualisierte Installer den Projektchat unter `/opt/codex-ai/chat/server.py` ab. Verwende einen Benutzer mit Zugriff auf das gewünschte Projekt und einem eigenen Codex-Login.
 
 ## ⚡ Installation (auf dem Proxmox-Host als root)
+
+Wenn der Checkout auf dem Proxmox-Host liegt, verwendet der Installer die passenden App-Dateien direkt aus diesem Checkout:
+
+```bash
+bash install/codex-ai-server.sh
+```
+
+Der folgende Einzeiler installiert den auf GitHub veröffentlichten Stand von `main`:
 
 ```bash
 bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)"
@@ -170,6 +192,13 @@ Agent mit Shell-Zugriff. Port 8091 **nicht** ohne VPN/Firewall ins Internet
 exposen – die Basic-Auth ist kein Vollschutz.
 
 ## 🧪 Tests
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 tests/test_chat.py
+```
+
+Die Chat-Tests prüfen CLI-Aufruf, Folgefragen nach einem Neustart, Fehler, parallele Anfragen und Abbruch mit einer lokalen Test-CLI.
+
 
 Mock-Harness ohne Proxmox-Host (alle `pct`/`curl`/`systemctl`/…-Aufrufe
 gemockt):

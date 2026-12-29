@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172922">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <title>CodexAI · Projektchat</title>
+  <link rel="stylesheet" href="/chat.css">
+  <script defer src="/chat.js"></script>
+</head>
+<body>
+  <aside id="rail" aria-label="Chatnavigation">
+    <div class="brand"><span class="mark" aria-hidden="true">⌁</span> CodexAI</div>
+    <button id="new" class="new"><span aria-hidden="true">＋</span> Neuer Chat</button>
+    <h2>Verlauf</h2><nav id="history" aria-label="Chats"></nav>
+    <div class="server"><i></i> <span id="connection">Lokaler Server</span></div>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" aria-label="Chatverlauf öffnen" aria-controls="rail" aria-expanded="false">☰</button>
+      <span class="folder" aria-hidden="true">▱</span><strong id="project">Projektchat</strong>
+      <span id="mode"></span>
+    </header>
+    <div id="scroll">
+      <section id="intro">
+        <div class="eyebrow">PROJEKTCHAT</div>
+        <h1>Woran arbeiten wir?</h1>
+        <p>Frag Codex nach dem Code in deinem Projekt.</p>
+        <div class="suggestions">
+          <button data-prompt="Erkläre mir, wie dieses Projekt aufgebaut ist.">Projekt verstehen <span>↗</span></button>
+          <button data-prompt="Welche Tests gibt es in diesem Projekt und wie führe ich sie aus?">Tests erkunden <span>↗</span></button>
+        </div>
+      </section>
+      <section id="messages" aria-label="Nachrichten"></section>
+    </div>
+    <div class="bottom">
+      <div id="notice" role="status"></div>
+      <form id="unlock" hidden>
+        <label for="access">Startlink aus dem Server-Terminal</label>
+        <input id="access" type="password" autocomplete="off" required>
+        <button>Verbinden</button>
+      </form>
+      <form id="form">
+        <label class="sr" for="prompt">Nachricht an Codex</label>
+        <textarea id="prompt" rows="2" placeholder="Nachricht an Codex …" maxlength="16000"></textarea>
+        <div class="actions"><small>Shift + Enter für eine neue Zeile</small><button id="send" type="submit">Senden ↑</button><button type="button" id="stop" hidden>Stopp ■</button></div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>
