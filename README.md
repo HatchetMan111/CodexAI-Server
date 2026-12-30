@@ -13,10 +13,20 @@ installiert.
 
 ---
 
-## ⚡ Installation (auf dem Proxmox-Host als root)
+## Lazyfish im LAN installieren
+
+**Neuer Container:** Auf dem Proxmox-Host als root ausführen. Dieses kleine Profil verwendet den Storage `local` für die Containerdisk. Prüfe mit `pvesm status --content rootdir`, ob er dafür aktiviert ist und mindestens 9 GiB frei hat (4 GiB Disk plus 5 GiB Reserve). Das Profil eignet sich für einen ersten Chat. Für größere Projekte kannst du Disk und RAM erhöhen.
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)"
+installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh -o "$installer" && bash "$installer" --lazyfish --lazyfish-lan --storage local --rootfs 4 --cores 1 --memory 1024 --swap 128
+```
+
+**Vorhandener CodexAI-Container:** Nutze stattdessen die [Nachrüstung](#lazyfish-mit-der-vorhandenen-codex-cli-nutzen). Nach der Installation öffnest du die ausgegebene LAN-Adresse `http://CT-IP:3210`. Der Installer zeigt den Befehl für den Web-Token. Führe ihn auf dem Proxmox-Host aus und gib den Token in der Weboberfläche ein. Die persönliche Codex-Anmeldung erfolgt anschließend im Kontomenü. Nutze LAN-HTTP ausschließlich in einem vertrauten Netz.
+
+## Web-Terminal ohne Lazyfish installieren
+
+```bash
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)"
 ```
 
 Das Script:
@@ -107,7 +117,7 @@ im Container: `/opt/codex-ai/LOGIN-HINWEISE`.
 ## 🖥️ Zusätzliche Web-UI: CloudCLI (claudecodeui)
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)" --webui
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)" --webui
 ```
 
 Installiert zusätzlich zur ttyd-Terminal-UI die **CloudCLI-Web-UI**
@@ -161,7 +171,7 @@ Lazyfish 0.5.0a6 wird aus [Upstream-Commit 4beb2e9](https://github.com/vitslam/c
 ## 🔄 Update
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)" --update
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)" --update
 ```
 
 Installiert die (per `--codex-version` gewählte, Default `latest`) Version im
@@ -171,7 +181,7 @@ erhalten; das Web-Terminal-Passwort wird vom CT übernommen.
 ## 🗑️ Deinstallation
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)" --uninstall
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)" --uninstall
 ```
 
 Stoppt und löscht den CT inkl. Login-Daten und Workspace (`--uninstall --yes`
@@ -184,7 +194,7 @@ Exit-Code, Log-Auszüge, Container-Logs) und behält den CT zur Inspektion.
 Voller Trace:
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)" --debug
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)" --debug
 ```
 
 ## ℹ️ Warum der Standalone-Installer?
