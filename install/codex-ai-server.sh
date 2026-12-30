@@ -918,6 +918,21 @@ do_webui_only() {
     print_summary
 }
 
+check_rootfs_space() {
+    local status free_kib required_kib
+    [[ "$CT_ROOTFS" =~ ^[1-9][0-9]{0,4}$ ]] || die "--rootfs erwartet eine positive ganze Zahl in GiB."
+    status=$(LC_ALL=C pvesm status --content rootdir) || die "RootFS-Storages konnten nicht abgefragt werden."
+    free_kib=$(awk -v storage="$CT_STORAGE" '
+        NR == 1 { kib = index($0, "Available (KiB)") > 0 }
+        kib && $1 == storage && $3 == "active" { print $(NF-1) }
+    ' <<< "$status")
+    [[ "$free_kib" =~ ^[0-9]+$ ]] || die "Freier Platz auf RootFS-Storage '$CT_STORAGE' nicht ermittelbar. Prüfe pvesm status --content rootdir."
+    required_kib=$(( (CT_ROOTFS + 5) * 1024 * 1024 ))
+    if (( free_kib < required_kib )); then
+        die "Zu wenig Platz auf '$CT_STORAGE': $free_kib KiB frei. Benötigt: $((CT_ROOTFS + 5)) GiB ($CT_ROOTFS GiB RootFS + 5 GiB Reserve). Wähle einen anderen RootFS-Storage mit --storage NAME oder schaffe dort Platz."
+    fi
+}
+
 # ── Install ────────────────────────────────────────────────────────────────
 do_install() {
     validate_ports
@@ -929,6 +944,8 @@ do_install() {
     if ! command -v pct >/dev/null 2>&1; then
         die "pct nicht gefunden – das Script muss auf einem Proxmox-VE-Host laufen."
     fi
+
+    check_rootfs_space
 
     # Bereits vorhanden? ALLE Treffer listen (doppelte Hostnamen = Warnfall)
     local all_ids existing

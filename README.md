@@ -44,7 +44,7 @@ Wenn der Checkout auf dem Proxmox-Host liegt, verwendet der Installer die passen
 bash install/codex-ai-server.sh
 ```
 
-Prüfe auf dem Proxmox-Host mit `pvesm status --content rootdir`, ob der Zielstorage genug freien Platz hat. Standard sind 16 GiB auf `local-lvm`. Mit `--storage NAME --rootfs GIB` wählst du einen anderen Storage oder eine andere Größe.
+Prüfe auf dem Proxmox-Host mit `pvesm status --content rootdir`, ob der Zielstorage genug freien Platz hat. Die Basisinstallation benötigt standardmäßig 21 GiB freien Platz auf `local-lvm` (16 GiB RootFS und 5 GiB Reserve). Der Installer prüft den Platz vor der Containeranlage und auch vor einem Ersatz mit `--force`. Mit `--storage NAME --rootfs GIB` wählst du einen anderen Storage oder eine andere Größe.
 
 Der folgende Einzeiler lädt den Installer von `main` und startet ihn erst nach erfolgreichem Download:
 

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == "status --content rootdir" ]]
+printf '%s\n' 'Name Type Status Total (KiB) Used (KiB) Available (KiB) %'
+printf 'local-lvm lvmthin active 67108864 1048576 %s 1.56%%\n' "${HARNESS_FREE_KIB:-66060288}"

@@ -126,6 +126,15 @@ seed_preset() {
 }
 
 # ── Cases (laufen im NS; non_root bewusst nicht) ───────────────────────────
+case_low_space() {
+    export HARNESS_FREE_KIB=9437183
+    run_installer --force --rootfs 4
+    assert_eq "$RC" 1 "Abbruch bei weniger als 9 GiB"
+    assert_contains "$OUT" "5 GiB Reserve" "Fehlermeldung erklärt die Reserve"
+    assert_file "$HARNESS_STATE/cts/208" "Bestehender CT trotz --force erhalten"
+    assert_no_file "$HARNESS_STATE/pct-create-200.args" "Kein CT angelegt"
+}
+
 case_fresh_install() {
     run_installer
     assert_eq "$RC" 0 "Install-Exit-Code 0"
@@ -495,7 +504,7 @@ case_ttyd_version_format() {
 
 # ── NS-Runner (host-seitig) ────────────────────────────────────────────────
 declare -A PRESETS=(
-    [fresh_install]=fresh [id_skip]=occupied200 [dns_late]=fresh [dns_flaky]=fresh
+    [low_space]=dup [fresh_install]=fresh [id_skip]=occupied200 [dns_late]=fresh [dns_flaky]=fresh
     [dns_dead]=fresh [update_stopped]=existing-stopped [status_running]=status-running
     [status_stopped]=status-stopped [uninstall_yes]=uninstall [uninstall_confirm]=uninstall
     [dup_hostname]=dup [api_key]=fresh [version_pin]=fresh [version_latest]=fresh
@@ -557,6 +566,7 @@ run_case() {
 }
 
 CASES=(
+    low_space
     fresh_install
     id_skip
     dns_late
