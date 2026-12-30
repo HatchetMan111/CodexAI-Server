@@ -151,7 +151,7 @@ Session-Verlauf, Datei-Explorer, mobil-tauglich) unter `http://<CT-IP>:8092`:
    bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)" --lazyfish-only --lazyfish-lan
    ```
 
-   Für eine Neuinstallation des gesamten CodexAI-Servers verwende `--lazyfish`. Es gelten die Ressourcen des Basisinstallers (2 vCPU, 4096 MB RAM, 16 GB Disk). Lazyfish benötigt Python ab 3.11. Der Installer prüft den SHA-256-Wert des festgelegten Upstream-Archivs und aktiviert `codex-ai-lazyfish.service`.
+   Für einen neuen Container mit direktem Browserzugriff nutze den [LAN-Installationsbefehl](#lazyfish-im-lan-installieren). Ohne Ressourcenoptionen verwendet der Basisinstaller 2 vCPU, 4096 MB RAM und 16 GB Disk. Lazyfish benötigt Python ab 3.11. Der Installer prüft den SHA-256-Wert des festgelegten Upstream-Archivs und aktiviert `codex-ai-lazyfish.service`.
 3. **Web-Token abrufen.** Ersetze `CTID` in den folgenden Befehlen durch die Container-ID. Gib den Token nur im Anmeldefeld der Weboberfläche ein.
 
    ```bash
@@ -162,7 +162,17 @@ Session-Verlauf, Datei-Explorer, mobil-tauglich) unter `http://<CT-IP>:8092`:
 5. **Status und Update.** Im CT zeigt `/opt/codex-ai/lazyfish/lazyfish status` den laufenden Dienst an. `journalctl -u codex-ai-lazyfish -e` öffnet sein Journal. Mit dem Nachrüstbefehl kannst du nur Lazyfish erneut installieren. Der Host-Installer erkennt Lazyfish auch bei `--update`. Beende vorher laufende Aufträge. Ein erneuter Lauf übernimmt den bestehenden Token, Verlauf und Port. Konfiguration und Token liegen in `/root/.config/lazyfish`, Verlauf und Anhänge standardmäßig in `/root/.local/share/lazyfish`.
 6. **Deaktivieren.** Mit `pct exec CTID -- systemctl disable --now codex-ai-lazyfish` schaltest du den Dienst bis zur nächsten Installation oder Aktualisierung aus. Um ihn dauerhaft aus automatischen Updates auszunehmen, entferne anschließend im CT die Datei `/etc/systemd/system/codex-ai-lazyfish.service` und führe `systemctl daemon-reload` aus. Konfiguration, Verlauf und Quellarchiv kannst du getrennt sichern. Die Option `--uninstall` des Basisinstallers löscht den gesamten CT.
 
-**Geprüft am 30.12.2026.** Neuinstallation mit Installer-Commit `7645d93` auf Proxmox VE 9.1.1 in einem unprivilegierten Debian-12-LXC. Der Dienst startete und die Anmeldung per Web-Token funktionierte im Browser. Desktop- und Mobilansicht stammen von diesem Test. Den LAN-Modus haben wir zusätzlich mit dem echten Lazyfish-Dienst in einem isolierten IPv4-Netz geprüft, einschließlich Web-Anmeldung, Port- und Token-Erhalt bei erneuter Nachrüstung und Rückkehr zu Loopback. Für die Modellnutzung ist ein persönlicher Codex-Login erforderlich.
+### Live-Test auf Proxmox VE
+
+Am 30.12.2026 lief der [veröffentlichte Installationsbefehl](https://github.com/HatchetMan111/CodexAI-Server/tree/d3e1c0361e3e3082fa79b5cdfce32b38bc9c74e1#lazyfish-im-lan-installieren) auf Proxmox VE 9.1.1 mit Debian 12, 1 vCPU, 1024 MB RAM und einer 4-GiB-Disk auf Directory-Storage durch. CT 201 startete unprivilegiert mit Autostart. Installiert wurden Lazyfish 0.5.0a6 und Codex CLI 0.180.0.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Direkter LAN-Zugriff | Chromium erreichte die Container-IP auf Port 3210. Der Web-Token öffnete den Projektbereich. Ein Aufruf von `/api/status` ohne Anmeldung lieferte HTTP 401. |
+| Desktop und Mobilgeräte | Der angemeldete Projektbereich passte bei 320, 390, 768 und 1440 Pixeln in die Fensterbreite. |
+| Nachrüstung und Update | `--lazyfish-only --lazyfish-lan` und `--update` endeten mit Exit-Code 0. Die Prüfsummen von Token-Datei, Konfiguration, `codex.env` und einer Projektdatei blieben gleich. |
+| Neustart | CT und Dienst starteten mit derselben IP. Die Browseranmeldung funktionierte erneut über das LAN. |
+| Codex-Anbindung | Der Protokolltest mit `lazyfish doctor --probe` bestätigte die Verbindung zur installierten Codex-CLI. Eine Modellanfrage erfordert den persönlichen Codex-Login. |
 
 ### Rechtliches und Offline-Betrieb
 
