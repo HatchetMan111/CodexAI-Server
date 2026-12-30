@@ -1183,7 +1183,10 @@ do_status() {
 # ── Main ───────────────────────────────────────────────────────────────────
 parse_args "$@"
 
-if $LAZYFISH_ONLY && { $FORCE_RECREATE || $UPDATE || $UNINSTALL || $STATUS_CHECK || $WEBUI_ONLY || [[ "$WEBUI" == 1 ]]; }; then
+if $LAZYFISH && { $UNINSTALL || $STATUS_CHECK || $WEBUI_ONLY; }; then
+    die "Lazyfish-Installation und gewählter Verwaltungsmodus schließen sich aus."
+fi
+if $LAZYFISH_ONLY && { $FORCE_RECREATE || $UPDATE || [[ "$WEBUI" == 1 ]]; }; then
     die "--lazyfish-only ist ein eigenständiger Nachrüstmodus."
 fi
 if [[ -n "$LAZYFISH_PORT" ]] && ! $LAZYFISH && ! $UPDATE; then
