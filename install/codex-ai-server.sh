@@ -12,7 +12,7 @@
 #      Session → das originale Codex-TUI im Browser
 #
 #  Installation (auf dem Proxmox-Host als root):
-#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)"
+#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
 #    ... " --api-key sk-... --memory 4096
@@ -33,7 +33,7 @@ set -Eeuo pipefail
 APP_NAME="codexai"
 REPO_OWNER="HatchetMan111"
 REPO_NAME="CodexAI-Server"
-REPO_BRANCH="main"
+REPO_BRANCH="feature/lazyfish-webui"
 CODEX_VERSION="latest"      # CODEX_RELEASE des offiziellen Standalone-Installers:
                             # "latest" (Default) oder feste Version z. B. 0.170.0
 TTYD_VERSION="1.7.7"        # Web-Terminal-Binary (statisch, GitHub-Release)
@@ -56,16 +56,19 @@ WEB_PASSWORD=""             # Basic-Auth-Passwort für ttyd (leer = automatisch)
 WEBUI=0                     # 1 = CloudCLI-Web-UI (claudecodeui, moderne Chat-Oberfläche) zusätzlich installieren
 WEBUI_PORT=8092             # Port der CloudCLI-Web-UI im Container
 WEBUI_ONLY=false            # nur die Web-UI im BESTEHENDEN CT nachrüsten
+LAZYFISH=false
+LAZYFISH_ONLY=false
+LAZYFISH_PORT=""
 UNINSTALL=false
 UPDATE=false
 STATUS_CHECK=false
 FORCE_RECREATE=false
 ASSUME_YES=false
 TMP_DIR=""
-LOG_FILE="/tmp/${APP_NAME}-installer-$(date +%Y%m%d-%H%M%S).log"
+LOG_FILE=$(mktemp "/tmp/${APP_NAME}-installer-XXXXXXXX.log")
 # Der fertige Einzeiler für Hinweise/Fehlerausgaben – exakt kopierbar (Optionen
 # hinter dem schließenden Anführungszeichen; der Installer erkennt sie via $0-Fallback)
-ONE_LINER='bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/main/install/codex-ai-server.sh)"'
+ONE_LINER='bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh)"'
 
 # ── Farben & Logging ───────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -236,6 +239,7 @@ parse_args() {
     local i=0
     while [[ $i -lt ${#args[@]} ]]; do
         case "${args[$i]}" in
+            --)              i=$((i+1)) ;;
             --id)            CT_ID="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --hostname)      CT_HOSTNAME="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --storage)       CT_STORAGE="${args[$((i+1))]:-}"; i=$((i+2)) ;;
@@ -250,6 +254,12 @@ parse_args() {
             --port)          PORT="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --codex-version) CODEX_VERSION="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --api-key)       API_KEY="${args[$((i+1))]:-}"; i=$((i+2)) ;;
+            --lazyfish)      LAZYFISH=true; i=$((i+1)) ;;
+            --lazyfish-only) LAZYFISH_ONLY=true; LAZYFISH=true; i=$((i+1)) ;;
+            --lazyfish-port) LAZYFISH_PORT="${args[$((i+1))]:-}"
+                [[ "$LAZYFISH_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( LAZYFISH_PORT <= 65535 )) ||
+                    die "Ungültiger Lazyfish-Port (1–65535)."
+                i=$((i+2)) ;;
             --webui)         WEBUI=1; i=$((i+1)) ;;
             --webui-port)    WEBUI_PORT="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --webui-only)    WEBUI_ONLY=true; WEBUI=1; i=$((i+1)) ;;
@@ -269,7 +279,7 @@ print_help() {
     cat <<EOF
 🧠 CodexAI-Server – Proxmox-Installer (OpenAI Codex als dauerhafte Session im LXC)
 
-Installation:   bash -c "\$(wget -qLO - https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/install/codex-ai-server.sh)"
+Installation:   bash -c "\$(wget -qLO - https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/install/codex-ai-server.sh)"
 
 Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --id 210):
   --id ID               Container-ID (Default: nächste freie ab 200)
@@ -287,6 +297,9 @@ Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --i
   --codex-version VER   Codex-Version (Default: latest; auch feste Version z. B. 0.170.0)
   --api-key KEY         OPENAI_API_KEY setzen + direkten Login (sonst Login per
                         Device-Code im Web-Terminal – ChatGPT-Plan ODER API-Key)
+  --lazyfish            Lazyfish zusätzlich installieren (Loopback, Port 3210)
+  --lazyfish-only       Lazyfish im vorhandenen CodexAI-LXC nachrüsten
+  --lazyfish-port PORT  Port bei Installation/Nachrüstung ändern
   --webui               Zusätzlich die moderne CloudCLI-Web-UI installieren (claudecodeui,
                         Chat-Oberfläche für Codex, Port 8092 – Node 22 wird mitgeliefert)
   --webui-port PORT     Port der Web-UI im Container (Default: 8092)
@@ -726,6 +739,118 @@ print_summary() {
     warn "ins Internet exposen. Basic-Auth ist kein Vollschutz."
 }
 
+# Der Webdienst verwendet den vorhandenen Codex-Login des unprivilegierten CT.
+install_lazyfish() {
+    local ct_id=$1
+    pct config "$ct_id" | grep -Fx 'unprivileged: 1' >/dev/null ||
+        die "Lazyfish benötigt einen unprivilegierten CodexAI-Container."
+    pct exec "$ct_id" -- bash -s -- "$LAZYFISH_PORT" <<'GUEST'
+set -Eeuo pipefail
+export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+revision=4beb2e95480b5482cd24c15098d4292fce497b34
+digest=54e23116efa6bae208857a62457d46440084672f3f69d2b6a125aed5e592111e
+base=/opt/codex-ai/lazyfish
+unit=/etc/systemd/system/codex-ai-lazyfish.service
+port=$1
+
+[[ -f /etc/systemd/system/codex-ai-session.service && -d /root/codex-workspace && -x /usr/local/bin/codex ]] ||
+    { echo "CodexAI-Session, Workspace oder CLI fehlt im Zielcontainer." >&2; exit 1; }
+install -d -m 755 "$base"
+exec 9>"$base/install.lock"
+flock -x 9
+saved_port=
+if [[ -f $unit ]]; then
+    saved_port=$(sed -n 's/^Environment=LAZYFISH_PORT=\([0-9]*\)$/\1/p' "$unit")
+fi
+port=${port:-${saved_port:-3210}}
+if [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
+    echo "Ungültiger Lazyfish-Port: $port" >&2
+    exit 1
+fi
+if ! command -v python3 >/dev/null; then
+    apt-get -o Acquire::Retries=3 update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=90 install -y python3
+fi
+python3 -c 'import sys; sys.exit("Lazyfish benötigt Python 3.11 oder neuer.") if sys.version_info < (3, 11) else None'
+if [[ $port != "$saved_port" ]] || ! systemctl is-active --quiet codex-ai-lazyfish.service; then
+    python3 -c 'import socket, sys
+with socket.socket() as sock:
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", int(sys.argv[1])))' "$port"
+fi
+
+stage=$(mktemp -d "$base/.install-XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+if [[ ! -d $base/$revision ]]; then
+    curl -fsSL --retry 3 "https://codeload.github.com/vitslam/codex-webui/tar.gz/$revision" -o "$stage/source.tar.gz"
+    printf '%s  %s\n' "$digest" "$stage/source.tar.gz" | sha256sum --check --status
+    mkdir "$stage/source"
+    tar --no-same-owner -xzf "$stage/source.tar.gz" -C "$stage/source" --strip-components=1
+    (cd "$stage/source/src" && /usr/bin/python3 -Es -m lazyfish --version)
+    mv "$stage/source" "$base/$revision"
+fi
+cat > "$stage/lazyfish" <<LAUNCH
+#!/bin/sh
+set -eu
+export HOME=/root
+cd "$base/$revision/src"
+exec /usr/bin/python3 -Es -m lazyfish --config /root/.config/lazyfish/config.toml "\$@"
+LAUNCH
+chmod 755 "$stage/lazyfish"
+"$stage/lazyfish" init --workspace /root/codex-workspace --codex-bin /usr/local/bin/codex --port "$port"
+cat > "$stage/unit" <<UNIT
+[Unit]
+Description=Lazyfish web interface for CodexAI-Server
+After=network.target
+
+[Service]
+Type=simple
+Environment=HOME=/root
+Environment=CODEX_HOME=/root/.codex
+Environment=LAZYFISH_HOST=127.0.0.1
+Environment=LAZYFISH_PORT=$port
+EnvironmentFile=-/opt/codex-ai/codex.env
+WorkingDirectory=/root/codex-workspace
+ExecStart=$base/lazyfish serve
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+mv -f "$stage/lazyfish" "$base/lazyfish"
+install -m 644 "$stage/unit" "$unit"
+systemctl daemon-reload
+systemctl enable codex-ai-lazyfish.service
+systemctl restart codex-ai-lazyfish.service
+for ((i=0;i<60;i++)); do
+    if systemctl is-active --quiet codex-ai-lazyfish.service &&
+       "$base/lazyfish" status >/dev/null &&
+       [[ $(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/status") == 401 ]]; then
+        echo "Lazyfish läuft auf 127.0.0.1:$port (Token-Anmeldung aktiv)."
+        exit 0
+    fi
+    sleep 1
+done
+journalctl -u codex-ai-lazyfish.service -n 25 --no-pager >&2
+exit 1
+GUEST
+    info "Web-Token anzeigen: pct exec $ct_id -- /opt/codex-ai/lazyfish/lazyfish token"
+}
+
+do_lazyfish_only() {
+    local ids
+    ids=$(pct list | awk -v h="$CT_HOSTNAME" '$NF==h {print $1}')
+    if [[ -z "$CT_ID" ]]; then
+        [[ "$ids" =~ ^[0-9]+$ ]] || die "Kein eindeutiger CodexAI-Container. Bitte --id CTID angeben."
+        CT_ID=$ids
+    fi
+    [[ "$CT_ID" =~ ^[1-9][0-9]+$ ]] || die "Ungültige Container-ID."
+    ensure_ct_running "$CT_ID"
+    install_lazyfish "$CT_ID"
+}
+
 # ── Web-UI-only (CloudCLI im bestehenden CT nachrüsten) ────────────────────
 do_webui_only() {
     header "🖥️  Web-UI (CloudCLI) im bestehenden Container nachrüsten (--webui-only)"
@@ -844,6 +969,7 @@ do_install() {
     verify_ct_dns "$CT_ID"
 
     run_inner_setup "$CT_ID"
+    if $LAZYFISH; then install_lazyfish "$CT_ID"; fi
     verify_installation "$CT_ID"
     print_summary
 }
@@ -879,6 +1005,10 @@ do_update() {
 
     run_inner_setup "$ct_id"
     verify_installation "$ct_id"
+
+    if $LAZYFISH || pct exec "$ct_id" -- test -f /etc/systemd/system/codex-ai-lazyfish.service; then
+        install_lazyfish "$ct_id"
+    fi
 
     ok "Update abgeschlossen – Login (~/.codex), codex.env und Workspace blieben erhalten."
     print_summary
@@ -952,6 +1082,16 @@ do_status() {
         warn "tmux:      Session 'codex' fehlt (Service neu starten: pct exec $ct_id -- systemctl restart codex-ai-session)"
     fi
 
+    if pct exec "$ct_id" -- test -f /etc/systemd/system/codex-ai-lazyfish.service; then
+        if pct exec "$ct_id" -- /opt/codex-ai/lazyfish/lazyfish status >/dev/null; then
+            local lf_port
+            lf_port=$(pct exec "$ct_id" -- sed -n 's/^Environment=LAZYFISH_PORT=\([0-9]*\)$/\1/p' /etc/systemd/system/codex-ai-lazyfish.service)
+            ok "Lazyfish läuft auf 127.0.0.1:$lf_port (im CT)."
+        else
+            err "Lazyfish ist nicht erreichbar. Logs: pct exec $ct_id -- journalctl -u codex-ai-lazyfish -e"
+        fi
+    fi
+
     # Web-UI (nur melden, wenn installiert)
     if pct exec "$ct_id" -- test -f /etc/systemd/system/codex-ai-ui.service 2>/dev/null; then
         local ui_active=0 ui_port
@@ -1002,6 +1142,20 @@ do_status() {
 # ── Main ───────────────────────────────────────────────────────────────────
 parse_args "$@"
 
+if $LAZYFISH && { $UNINSTALL || $STATUS_CHECK || $WEBUI_ONLY; }; then
+    die "Lazyfish-Installation und gewählter Verwaltungsmodus schließen sich aus."
+fi
+if $LAZYFISH_ONLY && { $FORCE_RECREATE || $UPDATE || [[ "$WEBUI" == 1 ]]; }; then
+    die "--lazyfish-only ist ein eigenständiger Nachrüstmodus."
+fi
+if [[ -n "$LAZYFISH_PORT" ]] && ! $LAZYFISH && ! $UPDATE; then
+    die "--lazyfish-port benötigt --lazyfish, --lazyfish-only oder --update."
+fi
+if $LAZYFISH && ! $LAZYFISH_ONLY && ! $UPDATE; then
+    [[ "$PORT" != "${LAZYFISH_PORT:-3210}" && ( "$WEBUI" != 1 || "$WEBUI_PORT" != "${LAZYFISH_PORT:-3210}" ) ]] ||
+        die "Lazyfish benötigt einen freien Port."
+fi
+
 TMP_DIR=$(mktemp -d)
 
 if $UNINSTALL; then
@@ -1010,6 +1164,8 @@ elif $UPDATE; then
     do_update
 elif $STATUS_CHECK; then
     do_status
+elif $LAZYFISH_ONLY; then
+    do_lazyfish_only
 elif $WEBUI_ONLY; then
     do_webui_only
 else
