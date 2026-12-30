@@ -240,7 +240,17 @@ exposen – die Basic-Auth ist kein Vollschutz.
 
 ## 🧪 Tests
 
-**Live-Prüfung am 30.12.2026 auf Proxmox VE 9.1.1.** Getestet wurde der veröffentlichte Installer aus Commit `5d79ae5`. Der Download von `main` stimmte per SHA-256 mit dem geprüften Skript überein. Für einen Test mit `--rootfs 4` waren auf beiden konfigurierten Storages weniger als die benötigten 9 GiB frei. Beide Installationsversuche endeten vor der Containeranlage mit Exit 1 und einer Angabe zum fehlenden Speicher. `--status` endete mit Exit 0. Die anschließende Kontrolle ergab null Testcontainer. Eine erfolgreiche Neuinstallation mit Browser-, Update- und Reboottest steht für diesen Stand noch aus.
+**Live-Prüfung am 30.12.2026 auf Proxmox VE 9.1.1**
+
+| Geprüfter Ablauf | Beobachtung |
+|---|---|
+| Speicherprüfung des veröffentlichten Installers (`5d79ae5`) | SHA-256 nach Download von `main` abgeglichen. Bei weniger als 9 GiB freiem Speicher stoppten beide Versuche mit `--rootfs 4` vor der Containeranlage (Exit 1). |
+| Betrieb im vorhandenen unprivilegierten Debian-LXC | Das Installationsprotokoll belegt die Containeranlage und Codex CLI 0.180.0. Der veröffentlichte Befehl `--status` lieferte Exit 0. Das Web-Terminal antwortete ohne Passwort mit HTTP 401 und mit Passwort mit HTTP 200. |
+| Update und Neustart des vorhandenen LXC | Das Hostprotokoll meldete ein abgeschlossenes Update. Proxmox protokollierte den Container-Neustart mit `OK`. Danach liefen Codex-Sitzung, Web-Terminal und Lazyfish. Die verwendete Installer-Version dieser Vorgänge ist im Protokoll nicht ausgewiesen. |
+| Lazyfish im Browser | Die Token-Anmeldung funktionierte. Bei 320, 390 und 1440 Pixeln passte die Oberfläche ohne horizontales Scrollen. |
+| Nativer Projektchat aus `main` | Im selben CT separat gestartet. Alle drei CLI-Protokolltests bestanden. Chromium prüfte Token-Zugriff (HTTP 401/200), Projektanzeige, drei Fensterbreiten und Offline-Neuladen. |
+
+Im Container war kein Codex-Konto angemeldet. Für Modellantworten ist zusätzlich zur Web-Anmeldung der einmalige Codex-Login erforderlich. Eine vollständige **Neuinstallation des aktuellen Stands** mit anschließendem Update und Reboot auf einem eigenen Test-CT steht noch aus.
 
 Lokal bestanden alle 25 Installer-Mocktests und alle 3 Projektchat-Tests.
 
