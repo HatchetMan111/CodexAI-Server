@@ -58,6 +58,7 @@ WEBUI_PORT=8092             # Port der CloudCLI-Web-UI im Container
 WEBUI_ONLY=false            # nur die Web-UI im BESTEHENDEN CT nachrüsten
 LAZYFISH=false
 LAZYFISH_ONLY=false
+LAZYFISH_BIND=""
 LAZYFISH_PORT=""
 UNINSTALL=false
 UPDATE=false
@@ -256,6 +257,8 @@ parse_args() {
             --api-key)       API_KEY="${args[$((i+1))]:-}"; i=$((i+2)) ;;
             --lazyfish)      LAZYFISH=true; i=$((i+1)) ;;
             --lazyfish-only) LAZYFISH_ONLY=true; LAZYFISH=true; i=$((i+1)) ;;
+            --lazyfish-lan) LAZYFISH_BIND=0.0.0.0; i=$((i+1)) ;;
+            --lazyfish-local) LAZYFISH_BIND=127.0.0.1; i=$((i+1)) ;;
             --lazyfish-port) LAZYFISH_PORT="${args[$((i+1))]:-}"
                 [[ "$LAZYFISH_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( LAZYFISH_PORT <= 65535 )) ||
                     die "Ungültiger Lazyfish-Port (1–65535)."
@@ -299,6 +302,8 @@ Optionen (hinter dem schließenden Anführungszeichen anhängen, z. B. ... " --i
                         Device-Code im Web-Terminal – ChatGPT-Plan ODER API-Key)
   --lazyfish            Lazyfish zusätzlich installieren (Loopback, Port 3210)
   --lazyfish-only       Lazyfish im vorhandenen CodexAI-LXC nachrüsten
+  --lazyfish-lan        Token-geschützte Web-UI im vertrauten LAN freigeben
+  --lazyfish-local      Zugriff auf Loopback und SSH-Tunnel begrenzen
   --lazyfish-port PORT  Port bei Installation/Nachrüstung ändern
   --webui               Zusätzlich die moderne CloudCLI-Web-UI installieren (claudecodeui,
                         Chat-Oberfläche für Codex, Port 8092 – Node 22 wird mitgeliefert)
@@ -744,7 +749,7 @@ install_lazyfish() {
     local ct_id=$1
     pct config "$ct_id" | grep -Fx 'unprivileged: 1' >/dev/null ||
         die "Lazyfish benötigt einen unprivilegierten CodexAI-Container."
-    pct exec "$ct_id" -- bash -s -- "$LAZYFISH_PORT" <<'GUEST'
+    pct exec "$ct_id" -- bash -s -- "$LAZYFISH_PORT" "$LAZYFISH_BIND" <<'GUEST'
 set -Eeuo pipefail
 export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 revision=4beb2e95480b5482cd24c15098d4292fce497b34
@@ -752,6 +757,7 @@ digest=54e23116efa6bae208857a62457d46440084672f3f69d2b6a125aed5e592111e
 base=/opt/codex-ai/lazyfish
 unit=/etc/systemd/system/codex-ai-lazyfish.service
 port=$1
+bind=$2
 
 [[ -f /etc/systemd/system/codex-ai-session.service && -d /root/codex-workspace && -x /usr/local/bin/codex ]] ||
     { echo "CodexAI-Session, Workspace oder CLI fehlt im Zielcontainer." >&2; exit 1; }
@@ -760,8 +766,13 @@ exec 9>"$base/install.lock"
 flock -x 9
 saved_port=
 if [[ -f $unit ]]; then
+    if [[ -z $bind ]]; then
+        bind=$(sed -n 's/^Environment=LAZYFISH_HOST=//p' "$unit")
+    fi
     saved_port=$(sed -n 's/^Environment=LAZYFISH_PORT=\([0-9]*\)$/\1/p' "$unit")
 fi
+bind=${bind:-127.0.0.1}
+case "$bind" in 127.0.0.1|0.0.0.0) ;; *) echo "Ungültige Lazyfish-Bind-Adresse: $bind" >&2; exit 1 ;; esac
 port=${port:-${saved_port:-3210}}
 if [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
     echo "Ungültiger Lazyfish-Port: $port" >&2
@@ -776,7 +787,7 @@ if [[ $port != "$saved_port" ]] || ! systemctl is-active --quiet codex-ai-lazyfi
     python3 -c 'import socket, sys
 with socket.socket() as sock:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("127.0.0.1", int(sys.argv[1])))' "$port"
+    sock.bind((sys.argv[2], int(sys.argv[1])))' "$port" "$bind"
 fi
 
 stage=$(mktemp -d "$base/.install-XXXXXXXX")
@@ -807,7 +818,7 @@ After=network.target
 Type=simple
 Environment=HOME=/root
 Environment=CODEX_HOME=/root/.codex
-Environment=LAZYFISH_HOST=127.0.0.1
+Environment=LAZYFISH_HOST=$bind
 Environment=LAZYFISH_PORT=$port
 EnvironmentFile=-/opt/codex-ai/codex.env
 WorkingDirectory=/root/codex-workspace
@@ -828,7 +839,13 @@ for ((i=0;i<60;i++)); do
     if systemctl is-active --quiet codex-ai-lazyfish.service &&
        "$base/lazyfish" status >/dev/null &&
        [[ $(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/status") == 401 ]]; then
-        echo "Lazyfish läuft auf 127.0.0.1:$port (Token-Anmeldung aktiv)."
+        address=127.0.0.1
+        if [[ $bind == 0.0.0.0 ]]; then
+            address=$(ip -4 route get 1.1.1.1 | awk '{for (i=1;i<NF;i++) if ($i=="src") print $(i+1)}')
+            [[ -n $address ]]
+            curl -fsS --noproxy '*' --max-time 3 "http://$address:$port/healthz" >/dev/null
+        fi
+        echo "Lazyfish: http://$address:$port (Token-Anmeldung aktiv)."
         exit 0
     fi
     sleep 1
@@ -1086,7 +1103,11 @@ do_status() {
         if pct exec "$ct_id" -- /opt/codex-ai/lazyfish/lazyfish status >/dev/null; then
             local lf_port
             lf_port=$(pct exec "$ct_id" -- sed -n 's/^Environment=LAZYFISH_PORT=\([0-9]*\)$/\1/p' /etc/systemd/system/codex-ai-lazyfish.service)
-            ok "Lazyfish läuft auf 127.0.0.1:$lf_port (im CT)."
+            local lf_addr=127.0.0.1
+            if pct exec "$ct_id" -- grep -Fx 'Environment=LAZYFISH_HOST=0.0.0.0' /etc/systemd/system/codex-ai-lazyfish.service >/dev/null; then
+                lf_addr=$(get_ct_ip "$ct_id")
+            fi
+            ok "Lazyfish: http://$lf_addr:$lf_port"
         else
             err "Lazyfish ist nicht erreichbar. Logs: pct exec $ct_id -- journalctl -u codex-ai-lazyfish -e"
         fi
@@ -1148,8 +1169,8 @@ fi
 if $LAZYFISH_ONLY && { $FORCE_RECREATE || $UPDATE || [[ "$WEBUI" == 1 ]]; }; then
     die "--lazyfish-only ist ein eigenständiger Nachrüstmodus."
 fi
-if [[ -n "$LAZYFISH_PORT" ]] && ! $LAZYFISH && ! $UPDATE; then
-    die "--lazyfish-port benötigt --lazyfish, --lazyfish-only oder --update."
+if [[ -n "$LAZYFISH_PORT$LAZYFISH_BIND" ]] && ! $LAZYFISH && ! $UPDATE; then
+    die "Lazyfish-Netzwerkoptionen benötigen --lazyfish, --lazyfish-only oder --update."
 fi
 if $LAZYFISH && ! $LAZYFISH_ONLY && ! $UPDATE; then
     [[ "$PORT" != "${LAZYFISH_PORT:-3210}" && ( "$WEBUI" != 1 || "$WEBUI_PORT" != "${LAZYFISH_PORT:-3210}" ) ]] ||
