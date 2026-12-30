@@ -15,7 +15,7 @@ installiert.
 
 ## Lazyfish im LAN installieren
 
-**Neuer Container:** Auf dem Proxmox-Host als root ausführen. Dieses kleine Profil verwendet den Storage `local` für die Containerdisk. Prüfe mit `pvesm status --content rootdir`, ob er dafür aktiviert ist und mindestens 9 GiB frei hat (4 GiB Disk plus 5 GiB Reserve). Das Profil eignet sich für einen ersten Chat. Für größere Projekte kannst du Disk und RAM erhöhen.
+**Neuer Container:** Auf dem Proxmox-Host als root ausführen. Dieses kleine Profil verwendet den Storage `local` für die Containerdisk. Prüfe mit `pvesm status --content rootdir`, ob er dafür aktiviert ist und Platz für die 4-GiB-Disk sowie freie Kapazität für den laufenden Host hat. Das Profil eignet sich für einen ersten Chat. Für größere Projekte kannst du Disk und RAM erhöhen.
 
 ```bash
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh -o "$installer" && bash "$installer" --lazyfish --lazyfish-lan --storage local --rootfs 4 --cores 1 --memory 1024 --swap 128
