@@ -240,6 +240,11 @@ exposen – die Basic-Auth ist kein Vollschutz.
 
 ## 🧪 Tests
 
+**Live-Prüfung am 30.12.2026 auf Proxmox VE 9.1.1.** Getestet wurde der veröffentlichte Installer aus Commit `5d79ae5`. Der Download von `main` stimmte per SHA-256 mit dem geprüften Skript überein. Für einen Test mit `--rootfs 4` waren auf beiden konfigurierten Storages weniger als die benötigten 9 GiB frei. Beide Installationsversuche endeten vor der Containeranlage mit Exit 1 und einer Angabe zum fehlenden Speicher. `--status` endete mit Exit 0. Die anschließende Kontrolle ergab null Testcontainer. Eine erfolgreiche Neuinstallation mit Browser-, Update- und Reboottest steht für diesen Stand noch aus.
+
+Lokal bestanden alle 25 Installer-Mocktests und alle 3 Projektchat-Tests.
+
+
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 tests/test_chat.py
 ```
