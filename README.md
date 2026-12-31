@@ -21,7 +21,7 @@ installiert.
 installer=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/HatchetMan111/CodexAI-Server/feature/lazyfish-webui/install/codex-ai-server.sh -o "$installer" && bash "$installer" --lazyfish --lazyfish-lan --storage local --rootfs 4 --cores 1 --memory 1024 --swap 128
 ```
 
-**Vorhandener CodexAI-Container:** Nutze stattdessen die [Nachrüstung](#lazyfish-mit-der-vorhandenen-codex-cli-nutzen). Nach der Installation öffnest du die ausgegebene LAN-Adresse `http://CT-IP:3210`. Der Installer zeigt den Befehl für den Web-Token. Führe ihn auf dem Proxmox-Host aus und gib den Token in der Weboberfläche ein. Die persönliche Codex-Anmeldung erfolgt anschließend im Kontomenü. Nutze LAN-HTTP ausschließlich in einem vertrauten Netz.
+**Vorhandener CodexAI-Container:** Nutze stattdessen die [Nachrüstung](#lazyfish-mit-der-vorhandenen-codex-cli-nutzen). Nach der Installation öffnest du die ausgegebene LAN-Adresse `http://CT-IP:3210`. In der interaktiven Proxmox-Shell zeigt die abschließende Erfolgsmeldung die Webadresse und den Web-Token. Gib den Token im Anmeldefeld ein. Bei umgeleiteter Ausgabe erscheint der Abrufbefehl. Das Installationsprotokoll enthält den Web-Token nicht. Die persönliche Codex-Anmeldung erfolgt anschließend im Kontomenü. Nutze LAN-HTTP ausschließlich in einem vertrauten Netz.
 
 ## Web-Terminal ohne Lazyfish installieren
 
@@ -152,7 +152,7 @@ Session-Verlauf, Datei-Explorer, mobil-tauglich) unter `http://<CT-IP>:8092`:
    ```
 
    Für einen neuen Container mit direktem Browserzugriff nutze den [LAN-Installationsbefehl](#lazyfish-im-lan-installieren). Ohne Ressourcenoptionen verwendet der Basisinstaller 2 vCPU, 4096 MB RAM und 16 GB Disk. Lazyfish benötigt Python ab 3.11. Der Installer prüft den SHA-256-Wert des festgelegten Upstream-Archivs und aktiviert `codex-ai-lazyfish.service`.
-3. **Web-Token abrufen.** Ersetze `CTID` in den folgenden Befehlen durch die Container-ID. Gib den Token nur im Anmeldefeld der Weboberfläche ein.
+3. **Web-Token später erneut abrufen.** Ersetze `CTID` in den folgenden Befehlen durch die Container-ID. Gib den Token nur im Anmeldefeld der Weboberfläche ein.
 
    ```bash
    pct exec CTID -- /opt/codex-ai/lazyfish/lazyfish token

@@ -58,6 +58,7 @@ WEBUI_PORT=8092             # Port der CloudCLI-Web-UI im Container
 WEBUI_ONLY=false            # nur die Web-UI im BESTEHENDEN CT nachrüsten
 LAZYFISH=false
 LAZYFISH_ONLY=false
+LAZYFISH_URL=""
 LAZYFISH_BIND=""
 LAZYFISH_PORT=""
 UNINSTALL=false
@@ -84,7 +85,9 @@ header(){ echo -e "\n${CYAN}${BOLD}━━━ $1 ━━━${NC}"; }
 
 # ── Vollständiges Log mitschneiden (Debugging-Anforderung) ─────────────────
 mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
+exec {original_stdout}>&1
 exec > >(tee "$LOG_FILE") 2>&1
+log_writer=$!
 
 # ── Cleanup & Fehlerkette ──────────────────────────────────────────────────
 cleanup() {
@@ -749,8 +752,10 @@ install_lazyfish() {
     local ct_id=$1
     pct config "$ct_id" | grep -Fx 'unprivileged: 1' >/dev/null ||
         die "Lazyfish benötigt einen unprivilegierten CodexAI-Container."
-    pct exec "$ct_id" -- bash -s -- "$LAZYFISH_PORT" "$LAZYFISH_BIND" <<'GUEST'
+    LAZYFISH_URL=$(pct exec "$ct_id" -- bash -s -- "$LAZYFISH_PORT" "$LAZYFISH_BIND" <<'GUEST'
 set -Eeuo pipefail
+# Installationsausgaben gehen ins Log, nur die geprüfte URL geht an den Host.
+exec 3>&1 1>&2
 export HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 revision=4beb2e95480b5482cd24c15098d4292fce497b34
 digest=54e23116efa6bae208857a62457d46440084672f3f69d2b6a125aed5e592111e
@@ -845,7 +850,7 @@ for ((i=0;i<60;i++)); do
             [[ -n $address ]]
             curl -fsS --noproxy '*' --max-time 3 "http://$address:$port/healthz" >/dev/null
         fi
-        echo "Lazyfish: http://$address:$port (Token-Anmeldung aktiv)."
+        printf 'http://%s:%s\n' "$address" "$port" >&3
         exit 0
     fi
     sleep 1
@@ -853,7 +858,21 @@ done
 journalctl -u codex-ai-lazyfish.service -n 25 --no-pager >&2
 exit 1
 GUEST
-    info "Web-Token anzeigen: pct exec $ct_id -- /opt/codex-ai/lazyfish/lazyfish token"
+    )
+}
+
+print_lazyfish_success() {
+    ok "Lazyfish wurde erfolgreich mit Token-Anmeldung installiert."
+    printf 'Weboberfläche: %s\n' "$LAZYFISH_URL"
+    if [[ -t $original_stdout ]]; then
+        # Erst das Log vollständig ausgeben, dann den privaten Token direkt ins Terminal.
+        exec >&"$original_stdout" 2>&1
+        wait "$log_writer"
+        printf 'Web-Token: '
+        pct exec "$CT_ID" -- /opt/codex-ai/lazyfish/lazyfish token
+    else
+        printf 'Web-Token abrufen: pct exec %s -- /opt/codex-ai/lazyfish/lazyfish token\n' "$CT_ID"
+    fi
 }
 
 do_lazyfish_only() {
@@ -1191,4 +1210,8 @@ elif $WEBUI_ONLY; then
     do_webui_only
 else
     do_install
+fi
+
+if [[ -n $LAZYFISH_URL ]]; then
+    print_lazyfish_success
 fi
